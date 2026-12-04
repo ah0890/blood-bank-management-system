@@ -27,8 +27,8 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - `prisma/` schema, migrations, seed · `scripts/` admin creation, dev reset · `tests/unit|integration|e2e`
 
 ## Status
-- Current milestone: **M6 — Daily reports & analytics** (next)
-- Completed: M1 Foundation, M2 Auth & security, M3 Donors, M4 Donations & inventory, M5 Issuance + seed (see CHANGELOG)
+- Current milestone: **M7 — Public donor finder** (next)
+- Completed: M1 Foundation, M2 Auth & security, M3 Donors, M4 Donations & inventory, M5 Issuance + seed, M6 Daily reports (see CHANGELOG)
 
 ## Technical decisions
 - FEFO allocation; expiry DATE = usable through end of that business day (`expiresAt` = next day 00:00 in app TZ).
@@ -40,6 +40,9 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - Inventory-moving transactions call `acquireWriteLock` first (SQLite BEGIN IMMEDIATE equivalent) and use WRITE_TX_OPTIONS timeouts.
 - Seed replays history through services with a simulated clock (`now` parameter) — keep services' `now` params when refactoring.
 - Scripts reuse services via `scripts/lib/server-only-stub.ts` (stubs `server-only` in the require cache).
+- Reports are computed from the ledger (opening/closing = Σ stockDelta before day start/end), never from current unit status, so past days stay accurate. Net change = added − issued (as specified); returns/expiries/discards are shown separately and reconcile to closing.
+- Report exports: `GET /api/admin/reports/daily?format=csv|pdf&date=&component=` (401 unauthenticated, 400 invalid/future date, audited, `no-store`). PDF via pdfkit (server external package, built-in Helvetica). Aggregates only — no donor/patient data.
+- Charts: Recharts client components in `src/components/charts`; palette added #257de0 / issued #f47230 (validated; orange < 3:1 so every chart has a legend and a data-table view).
 - Rate limiting is DB-backed fixed-window (works across restarts / single host only).
 
 ## Tests actually executed
@@ -48,9 +51,10 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - M3: `npm test` → 66 passed (adds 13 donor integration tests). E2E: 6 passed (adds donor register → validation-preserving → consent withdrawal flow).
 - M4: `npm test` → 78 passed (adds 12 donation/inventory integration tests). E2E: 7 passed (adds donation → inventory flow).
 - M5: `npm test` → 88 passed (adds 9 issuance + 1 multi-process concurrency test). `npm run db:reset-dev -- --yes && npm run db:seed` → 120 donors, 142 donations, 76 issuances, all statuses present. E2E (seeded DB): 8 passed.
+- M6: `npm test` → 95 passed (adds 7 report tests: per-day opening/added/issued/net/closing, historical accuracy after later activity, returns/discards reconciliation vs live stock, component filter, future/malformed dates, trends, CSV content without personal data, PDF generation). E2E: 10 passed (adds unauthenticated export 401, report page + date filter + CSV/PDF export). Typecheck, lint, build passed; report page screenshot reviewed.
 
 ## Pending tasks
-M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
+M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
 
 ## Known bugs
 - None known.

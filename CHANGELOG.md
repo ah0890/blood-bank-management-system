@@ -4,6 +4,20 @@ All notable changes to this project are documented here. Only verified work is r
 
 ## [Unreleased]
 
+### M6 — Daily reports and analytics (2026-12-04)
+#### Added
+- `/admin/reports`: report date (defaults to today, future dates rejected) and component filter; summary cards and
+  tables by blood group and by component — opening stock, added, issued, net change (added − issued), returned,
+  expired, discarded, closing stock — computed from the append-only inventory ledger so historical days stay accurate.
+- Charts: units added vs issued for the last 7 and 30 days, and blood-group activity (30 days); each with legend,
+  tooltip, empty state and an accessible data-table view.
+- CSV export (UTF-8 BOM, formula-injection safe) and one-page PDF export (title, date, generation time, summary,
+  tables, 7-day bar chart) via `/api/admin/reports/daily`; authenticated staff only, `no-store`, audited.
+  Exports contain aggregate figures only.
+
+#### Tests
+- 7 report integration tests and 2 E2E tests (see context.md).
+
 ### M5 — Blood issuance (2026-12-04)
 #### Added
 - Issuance form (patient, hospital, exact blood group + component, units, issue date, purpose, optional reference,
