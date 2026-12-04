@@ -4,6 +4,24 @@ All notable changes to this project are documented here. Only verified work is r
 
 ## [Unreleased]
 
+### M3 — Donor management (2026-12-04)
+#### Added
+- Donor registry: register, edit, profile, server-side search (name/phone/city/area), filters (group, city,
+  eligibility, availability, consent, archived), sorting and pagination.
+- Dynamic eligibility (configurable interval + age range, business-day boundaries) shown with reasons and
+  next-eligible date; availability kept separate from eligibility.
+- Explicit public-contact consent: unchecked by default, exact consent statement, timestamps for grant and
+  withdrawal, confirmation dialogs, immediate withdrawal; restore never re-grants consent.
+- Safeguarded removal: archive (soft delete, withdraws consent/availability, preserves history); permanent
+  delete only for admins and only when no donation records exist.
+- Audited blood-group correction workflow (admin + reason); audit entries record changed field names only.
+- Donation history on the donor profile (reference, group, units, linked bags with status, donation status).
+- Shared Zod validation (E.164 phones without guessed country codes, strict dates, coordinate pairs).
+
+#### Tests
+- 13 donor integration tests (validation, consent default/timestamps/withdrawal, availability, correction
+  workflow, delete/archive safeguards, 89/90-day eligibility filter boundary) and 1 donor E2E flow.
+
 ### M2 — Authentication and security foundation (2026-12-04)
 #### Added
 - Staff authentication: e-mail + password, Argon2id hashing (OWASP parameters), generic error messages,
