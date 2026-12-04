@@ -1,0 +1,328 @@
+// Blood Bank Management System — Prisma schema
+//
+// Design notes (see context.md → "Database overview" for the full rationale):
+// - Totals (stock counts, donor donation totals) are DERIVED from source records,
+//   never stored as editable counters.
+// - InventoryEvent is an append-only ledger of every stock-affecting change with an
+//   effective timestamp, so historical opening/closing stock can be recomputed for
+//   any reporting date.
+// - IssuanceAllocation.activeUnitId is a nullable UNIQUE column: a unit can only have
+//   one *active* allocation at a time (NULLs are not considered equal, both in SQLite
+//   and PostgreSQL). Reversal sets it to NULL, preserving the historical row.
+// - Only portable column types are used to keep a PostgreSQL migration straightforward.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum BloodGroup {
+  A_POS
+  A_NEG
+  B_POS
+  B_NEG
+  AB_POS
+  AB_NEG
+  O_POS
+  O_NEG
+}
+
+enum BloodComponent {
+  WHOLE_BLOOD
+  PLASMA
+  PLATELETS
+  RBC
+}
+
+enum InventoryStatus {
+  AVAILABLE
+  RESERVED
+  USED
+  EXPIRED
+  DISCARDED
+}
+
+enum InventoryEventType {
+  COLLECTED // +1 stock
+  ISSUED // -1 stock
+  RETURNED // +1 stock (issuance reversal returned to stock)
+  EXPIRED // -1 stock
+  DISCARDED // -1 stock
+  RESERVED // 0 (still in stock, not available)
+  UNRESERVED // 0
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNDISCLOSED
+}
+
+enum UserRole {
+  ADMIN
+  STAFF
+}
+
+enum DonationStatus {
+  COMPLETED
+  VOIDED
+}
+
+enum IssuanceStatus {
+  ISSUED
+  REVERSED
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         UserRole  @default(STAFF)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  sessions          Session[]
+  donorsCreated     Donor[]          @relation("DonorCreatedBy")
+  donationsRecorded Donation[]       @relation("DonationRecordedBy")
+  issuances         BloodIssuance[]  @relation("IssuedBy")
+  reversals         BloodIssuance[]  @relation("ReversedBy")
+  auditLogs         AuditLog[]
+  inventoryEvents   InventoryEvent[]
+}
+
+model Session {
+  id         String    @id @default(cuid())
+  // HMAC-SHA256 of the opaque cookie token; the raw token is never stored.
+  tokenHash  String    @unique
+  userId     String
+  user       AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  lastUsedAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  userAgent  String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Donor {
+  id                 String     @id @default(cuid())
+  fullName           String
+  // Optional name approved by the donor for public display (falls back to fullName).
+  publicDisplayName  String?
+  bloodGroup         BloodGroup
+  gender             Gender?
+  dateOfBirth        DateTime
+  // Stored in E.164 format (e.g. +923001234567). Country codes are never guessed.
+  phone              String
+  whatsapp           String?
+  email              String?
+  city               String
+  cityKey            String // normalised (lower-case, trimmed) for portable case-insensitive search
+  area               String
+  areaKey            String
+  address            String? // private
+  latitude           Float? // private — never exposed publicly
+  longitude          Float? // private — never exposed publicly
+  // Maintained transactionally from COMPLETED donations (see donation service).
+  lastDonationAt     DateTime?
+  medicalNotes       String? // restricted to authenticated staff
+  isAvailable        Boolean    @default(true)
+  publicConsent      Boolean    @default(false)
+  consentGivenAt     DateTime?
+  consentWithdrawnAt DateTime?
+  archivedAt         DateTime? // soft delete; archived donors never appear anywhere public
+  createdById        String?
+  createdBy          AdminUser? @relation("DonorCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  donations      Donation[]
+  inventoryUnits InventoryUnit[]
+
+  @@index([bloodGroup, isAvailable, publicConsent, archivedAt])
+  @@index([cityKey, areaKey])
+  @@index([phone])
+  @@index([fullName])
+  @@index([lastDonationAt])
+}
+
+model Donation {
+  id            String         @id @default(cuid())
+  reference     String         @unique
+  donorId       String
+  donor         Donor          @relation(fields: [donorId], references: [id], onDelete: Restrict)
+  bloodGroup    BloodGroup
+  donatedAt     DateTime
+  status        DonationStatus @default(COMPLETED)
+  notes         String?
+  // Client-generated idempotency key — prevents duplicate processing of one submission.
+  submissionKey String         @unique
+  recordedById  String?
+  recordedBy    AdminUser?     @relation("DonationRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  voidedAt      DateTime?
+  voidReason    String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  units InventoryUnit[]
+
+  @@index([donorId, donatedAt])
+  @@index([donatedAt])
+}
+
+model InventoryUnit {
+  id              String          @id @default(cuid())
+  bagId           String          @unique
+  donationId      String
+  donation        Donation        @relation(fields: [donationId], references: [id], onDelete: Restrict)
+  donorId         String
+  donor           Donor           @relation(fields: [donorId], references: [id], onDelete: Restrict)
+  bloodGroup      BloodGroup
+  component       BloodComponent
+  collectedAt     DateTime
+  expiresAt       DateTime
+  volumeMl        Int?
+  status          InventoryStatus @default(AVAILABLE)
+  statusChangedAt DateTime        @default(now())
+  statusNote      String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  events      InventoryEvent[]
+  allocations IssuanceAllocation[]
+  activeAlloc IssuanceAllocation?  @relation("ActiveAllocation")
+
+  @@index([bloodGroup, component, status, expiresAt])
+  @@index([status, expiresAt])
+  @@index([donationId])
+}
+
+// Append-only ledger. stockDelta: +1 / -1 / 0. bloodGroup/component are immutable copies.
+model InventoryEvent {
+  id          String             @id @default(cuid())
+  unitId      String
+  unit        InventoryUnit      @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  type        InventoryEventType
+  stockDelta  Int
+  bloodGroup  BloodGroup
+  component   BloodComponent
+  effectiveAt DateTime
+  createdAt   DateTime           @default(now())
+  actorId     String?
+  actor       AdminUser?         @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  issuanceId  String?
+  note        String?
+
+  @@index([effectiveAt])
+  @@index([unitId])
+  @@index([type, effectiveAt])
+}
+
+model BloodIssuance {
+  id                String         @id @default(cuid())
+  reference         String         @unique
+  patientName       String
+  hospital          String
+  bloodGroup        BloodGroup
+  component         BloodComponent
+  unitsRequested    Int
+  issuedAt          DateTime
+  purpose           String
+  externalReference String?
+  notes             String?
+  status            IssuanceStatus @default(ISSUED)
+  submissionKey     String         @unique
+  issuedById        String
+  issuedBy          AdminUser      @relation("IssuedBy", fields: [issuedById], references: [id], onDelete: Restrict)
+  reversedAt        DateTime?
+  reversedById      String?
+  reversedBy        AdminUser?     @relation("ReversedBy", fields: [reversedById], references: [id], onDelete: Restrict)
+  reversalReason    String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  allocations IssuanceAllocation[]
+
+  @@index([issuedAt])
+  @@index([bloodGroup, component])
+  @@index([status])
+}
+
+model IssuanceAllocation {
+  id           String         @id @default(cuid())
+  issuanceId   String
+  issuance     BloodIssuance  @relation(fields: [issuanceId], references: [id], onDelete: Restrict)
+  unitId       String
+  unit         InventoryUnit  @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  // Equal to unitId while the allocation is active; NULL once released by a reversal.
+  activeUnitId String?        @unique
+  activeUnit   InventoryUnit? @relation("ActiveAllocation", fields: [activeUnitId], references: [id], onDelete: Restrict)
+  releasedAt   DateTime?
+  createdAt    DateTime       @default(now())
+
+  @@unique([issuanceId, unitId])
+  @@index([unitId])
+}
+
+model BloodBankSettings {
+  id                   Int      @id @default(1)
+  donationIntervalDays Int      @default(90)
+  nearExpiryDays       Int      @default(7)
+  timezone             String   @default("Asia/Karachi")
+  publicResultLimit    Int      @default(20)
+  publicSearchRadiusKm Int      @default(50)
+  minDonorAge          Int      @default(18)
+  maxDonorAge          Int      @default(65)
+  updatedAt            DateTime @updatedAt
+  updatedById          String?
+}
+
+model LowStockThreshold {
+  bloodGroup BloodGroup @id
+  minUnits   Int        @default(5)
+  updatedAt  DateTime   @updatedAt
+}
+
+model ComponentPolicy {
+  component       BloodComponent @id
+  shelfLifeDays   Int
+  defaultVolumeMl Int?
+  updatedAt       DateTime       @updatedAt
+}
+
+// Append-only. No update/delete code paths exist in the application.
+model AuditLog {
+  id         String     @id @default(cuid())
+  actorId    String?
+  actor      AdminUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  actorEmail String? // snapshot, survives user changes
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  metadata   String? // JSON, never contains passwords, tokens, or medical notes
+  createdAt  DateTime   @default(now())
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([actorId])
+}
+
+// Fixed-window rate-limit counters. Keys contain an HMAC of the client IP, never the raw IP.
+model RateLimitBucket {
+  key         String   @id
+  windowStart DateTime
+  count       Int
+  updatedAt   DateTime @updatedAt
+
+  @@index([updatedAt])
+}

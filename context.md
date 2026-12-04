@@ -1,0 +1,64 @@
+# context.md — Project handoff
+
+> Read this first in every new session, then check `git status`, `git log -5`, and continue from **Pending tasks**.
+> Trust the repository over this file if they disagree (and fix this file).
+
+## Objective
+Production-quality Blood Bank Management System: staff manage donors, donations, inventory (per bag), issuance (FEFO), daily reports, dashboard, settings, audit; the public finds consenting, available, eligible donors by blood group + location and contacts them via call/WhatsApp.
+
+## Target users
+- **Staff / Admin** (authenticated; roles `ADMIN`, `STAFF`). Settings, reversals, donation voiding and blood-group corrections are ADMIN-only.
+- **Public / patient attendants** (unauthenticated) — `/find-donors`, mobile-first.
+
+## Architecture
+- Next.js 16.5 App Router (Turbopack), React 19, TypeScript strict, Tailwind CSS 4 (tokens in `src/app/globals.css`).
+- `cacheComponents: false` — classic dynamic rendering; sensitive data is never cached across requests.
+- Prisma 7.10 (`prisma-client` generator → `src/generated/prisma`, git-ignored) + SQLite via `@prisma/adapter-better-sqlite3`. `prisma.config.ts` holds the datasource URL & seed command.
+- Layers: `src/lib/domain` (pure, client-safe rules: compatibility, eligibility, dates/timezone, geo, phone, inventory rules, CSV) → `src/server/services` (DB + business logic, take an `Actor`) → server actions / route handlers (auth via `src/server/auth/dal.ts`, Zod validation) → UI.
+
+## Database overview (prisma/schema.prisma)
+AdminUser, Session (HMAC'd token), Donor (consent + timestamps, soft-archive), Donation (idempotent `submissionKey`), InventoryUnit (bag; status), InventoryEvent (append-only stock ledger with `effectiveAt` and ±1 delta → historical opening/closing stock), BloodIssuance (+ reversal fields), IssuanceAllocation (`activeUnitId` nullable UNIQUE ⇒ a bag can't be in two active issuances), BloodBankSettings (single row), LowStockThreshold, ComponentPolicy (shelf life), AuditLog (append-only), RateLimitBucket.
+Totals (stock, donor donation counts) are always derived from records. `Donor.lastDonationAt` is a transactionally maintained projection of COMPLETED donations.
+
+## Important folders
+- `src/app/(public)` public site · `src/app/admin` staff console · `src/app/api` route handlers
+- `src/server` env, db, auth, audit, rate-limit, services, validation
+- `src/components/ui` design-system primitives · `src/components/admin|public` feature components
+- `prisma/` schema, migrations, seed · `scripts/` admin creation, dev reset · `tests/unit|integration|e2e`
+
+## Status
+- Current milestone: **M2 — Authentication & security foundation** (next)
+- Completed: **M1 — Foundation** (see CHANGELOG)
+
+## Technical decisions
+- FEFO allocation; expiry DATE = usable through end of that business day (`expiresAt` = next day 00:00 in app TZ).
+- Business dates use the configured timezone (default Asia/Karachi). Past-dated transactions are stamped 12:00 local.
+- Phone numbers stored as E.164; country codes are never guessed.
+- Public compatibility = ABO/Rh red-cell only; exact group first, then same-ABO, other, O; recipient's Rh first.
+- Rate limiting is DB-backed fixed-window (works across restarts / single host only).
+
+## Tests actually executed
+- M1: `npm test` → 41 unit tests passed (compatibility, eligibility boundary, dates/TZ, geo, phone/WhatsApp, FEFO, CSV). `npm run typecheck`, `npm run lint`, `npm run build` passed; `next start` served `/`, `/api/health` → `{"status":"ok","database":"ok"}` with security headers.
+
+## Pending tasks
+M2 auth → M3 donors → M4 donations/inventory → M5 issuance → M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
+
+## Known bugs
+- None known.
+- `npm audit`: 3 high findings in `effect` (dev-only dependency of the Prisma CLI, not shipped to runtime). Re-check on Prisma updates.
+
+## Security considerations
+Argon2id hashing, DB sessions (HMAC'd tokens, httpOnly/SameSite=Lax/Secure in prod, 8h absolute + 2h idle), server-side authorization in every action/handler, Zod on all input, security headers, append-only audit, public DTO separated from admin data, rate limits on login and public search.
+
+## Environment variables (names only)
+`DATABASE_URL`, `AUTH_SECRET`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `INITIAL_ADMIN_NAME`, `APP_TIMEZONE`, `TRUST_PROXY`, `NODE_ENV`.
+
+## Commands
+`npm install` · `npm run db:migrate` · `npm run db:seed` · `npm run admin:create` · `npm run dev` · `npm test` · `npm run lint` · `npm run typecheck` · `npm run build` · `npm start`
+
+## Deployment considerations
+SQLite = single host, persistent disk, regular file backups (`sqlite3 .backup`). Multi-instance → migrate to PostgreSQL (change provider + adapter). Set `TRUST_PROXY=true` only behind a proxy that overwrites X-Forwarded-For. HTTPS required in production (Secure cookies).
+
+## Git
+Branch `main`, remote `origin` (user-managed). Identity confirmed by user; pushing each verified milestone is authorized.
+Latest verified commit: _(updated after each milestone commit)_

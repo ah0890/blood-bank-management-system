@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens. Every colour, radius and shadow used by components comes from here so the
+ * visual language stays consistent. Breakpoints use Tailwind defaults (sm 640, md 768,
+ * lg 1024, xl 1280).
+ */
+@theme {
+  /* Brand — deep burgundy. 700/800 carry white text at > 7:1 contrast. */
+  --color-brand-50: #fdf3f5;
+  --color-brand-100: #fbe4e9;
+  --color-brand-200: #f6c8d3;
+  --color-brand-300: #ee9fb1;
+  --color-brand-400: #e06a86;
+  --color-brand-500: #cc3f62;
+  --color-brand-600: #b0274c;
+  --color-brand-700: #931c40;
+  --color-brand-800: #7a1a39;
+  --color-brand-900: #631832;
+  --color-brand-950: #3a0718;
+
+  /* Neutral surfaces */
+  --color-canvas: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-line: #e4e7ec;
+  --color-line-strong: #cfd4dc;
+  --color-ink: #161b26;
+  --color-ink-muted: #4a5465;
+  --color-ink-subtle: #6b7486;
+
+  /* Supporting semantic colours */
+  --color-success-50: #ecfdf3;
+  --color-success-600: #15803d;
+  --color-success-700: #166534;
+  --color-warning-50: #fffaeb;
+  --color-warning-500: #f59e0b;
+  --color-warning-700: #a15c07;
+  --color-info-50: #eff4fb;
+  --color-info-600: #3b6fb6;
+  --color-info-700: #2f5a94;
+  --color-danger-50: #fef3f2;
+  --color-danger-600: #c8322b;
+  --color-danger-700: #a42620;
+
+  /* Typography */
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Radii & shadows */
+  --radius-control: 0.5rem;
+  --radius-card: 0.875rem;
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.04), 0 1px 3px rgb(16 24 40 / 0.06);
+  --shadow-raised: 0 4px 12px rgb(16 24 40 / 0.08), 0 2px 4px rgb(16 24 40 / 0.04);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand-600);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(22 27 38 / 0.45);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
