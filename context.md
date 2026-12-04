@@ -27,8 +27,8 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - `prisma/` schema, migrations, seed · `scripts/` admin creation, dev reset · `tests/unit|integration|e2e`
 
 ## Status
-- Current milestone: **M2 — Authentication & security foundation** (next)
-- Completed: **M1 — Foundation** (see CHANGELOG)
+- Current milestone: **M3 — Donor management** (next)
+- Completed: **M1 — Foundation**, **M2 — Authentication & security** (see CHANGELOG)
 
 ## Technical decisions
 - FEFO allocation; expiry DATE = usable through end of that business day (`expiresAt` = next day 00:00 in app TZ).
@@ -39,9 +39,10 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 
 ## Tests actually executed
 - M1: `npm test` → 41 unit tests passed (compatibility, eligibility boundary, dates/TZ, geo, phone/WhatsApp, FEFO, CSV). `npm run typecheck`, `npm run lint`, `npm run build` passed; `next start` served `/`, `/api/health` → `{"status":"ok","database":"ok"}` with security headers.
+- M2: `npm test` → 53 passed (41 unit + 12 auth integration). `npx playwright test` (after `npm run build`) → 5 auth E2E passed (redirects, forged cookie, invalid login, login/logout + httpOnly cookie, CSP nonce).
 
 ## Pending tasks
-M2 auth → M3 donors → M4 donations/inventory → M5 issuance → M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
+M3 donors → M4 donations/inventory → M5 issuance → M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
 
 ## Known bugs
 - None known.
@@ -54,7 +55,7 @@ Argon2id hashing, DB sessions (HMAC'd tokens, httpOnly/SameSite=Lax/Secure in pr
 `DATABASE_URL`, `AUTH_SECRET`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `INITIAL_ADMIN_NAME`, `APP_TIMEZONE`, `TRUST_PROXY`, `NODE_ENV`.
 
 ## Commands
-`npm install` · `npm run db:migrate` · `npm run db:seed` · `npm run admin:create` · `npm run dev` · `npm test` · `npm run lint` · `npm run typecheck` · `npm run build` · `npm start`
+`npm install` · `npm run db:migrate` · `npm run db:seed` · `npm run admin:create` · `npm run dev` · `npm test` · `npm run build && npm run test:e2e` (E2E uses tests/.tmp/e2e.db) · · `npm run lint` · `npm run typecheck` · `npm run build` · `npm start`
 
 ## Deployment considerations
 SQLite = single host, persistent disk, regular file backups (`sqlite3 .backup`). Multi-instance → migrate to PostgreSQL (change provider + adapter). Set `TRUST_PROXY=true` only behind a proxy that overwrites X-Forwarded-For. HTTPS required in production (Secure cookies).

@@ -4,6 +4,25 @@ All notable changes to this project are documented here. Only verified work is r
 
 ## [Unreleased]
 
+### M2 — Authentication and security foundation (2026-12-04)
+#### Added
+- Staff authentication: e-mail + password, Argon2id hashing (OWASP parameters), generic error messages,
+  constant-work verification for unknown accounts.
+- Database-backed sessions: random 256-bit token in an httpOnly, SameSite=Lax (Secure in production) cookie;
+  only an HMAC of the token is stored; 8-hour absolute and 2-hour idle expiry; logout deletes the session;
+  deactivated users lose access immediately.
+- Data Access Layer (`requireActor`, `requireAdmin`, redirect variants) used by every protected page, action and handler.
+- `proxy.ts`: per-request nonce-based Content-Security-Policy and optimistic `/admin` redirect.
+- DB-backed fixed-window rate limiting (HMAC'd identifiers) for login per IP and per account.
+- Append-only audit log helper and Audit Log page (filter + server-side pagination).
+- Settings service with defaults (interval, near-expiry, timezone, limits, thresholds, shelf-life policies).
+- `npm run admin:create` — creates the first administrator (or `--role STAFF`) from environment variables; refuses duplicates.
+- Playwright E2E harness with a disposable database (`tests/e2e/prepare.ts`).
+
+#### Tests
+- 12 auth integration tests (hashing, valid/invalid login, inactive users, per-account and per-IP rate limits,
+  session hashing, absolute and idle expiry, logout) and 5 E2E auth tests — all passing.
+
 ### M1 — Foundation and architecture (2026-12-04)
 #### Added
 - Next.js 16.5 App Router application (TypeScript strict, Tailwind CSS 4, ESLint flat config).
