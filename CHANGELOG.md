@@ -4,6 +4,28 @@ All notable changes to this project are documented here. Only verified work is r
 
 ## [Unreleased]
 
+### M4 — Donations and inventory (2026-12-04)
+#### Added
+- Donation workflow: donor search/selection, blood-group confirmation (must match registration), donation date,
+  1–4 units with per-unit component, expiry (defaulted from shelf-life policy) and volume, notes.
+- Atomic processing in one transaction: donation + unique reference, bag records (unique bag IDs) linked to donor
+  and donation, COLLECTED ledger events, donor last-donation projection, audit.
+- Duplicate protection: client idempotency key (unique `submissionKey`), disabled submit while pending; concurrent
+  duplicate submissions resolve to the original donation.
+- Validation: no future or impossible dates, max 365-day backdating, expiry after collection and within the
+  configured component shelf life, no already-expired units; eligibility rule enforced unless an audited override is given.
+- Admin-only donation voiding (only if no unit was issued): in-stock units discarded through the ledger, donor
+  last-donation recomputed.
+- Inventory: eight blood-group stock cards (available/reserved/threshold/low-stock/near-expiry, component breakdown),
+  near-expiry list, expired-awaiting-disposal view, filterable/paginated unit list, unit detail with ledger.
+- Automatic expiry sweep (idempotent, ledger event effective at the expiry instant); expired units are excluded from
+  stock; reserve / release / discard (reason required) with compare-and-set updates and audit.
+
+#### Tests
+- 12 donation/inventory integration tests (atomicity, idempotency incl. concurrent duplicates, group mismatch,
+  date/shelf-life validation, rollback, interval override, voiding, derived stock & low stock, expiry sweep,
+  near-expiry, disposal ledger arithmetic) and 1 E2E donation → inventory flow.
+
 ### M3 — Donor management (2026-12-04)
 #### Added
 - Donor registry: register, edit, profile, server-side search (name/phone/city/area), filters (group, city,

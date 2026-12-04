@@ -27,23 +27,26 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - `prisma/` schema, migrations, seed · `scripts/` admin creation, dev reset · `tests/unit|integration|e2e`
 
 ## Status
-- Current milestone: **M4 — Donations & inventory** (next)
-- Completed: **M1 — Foundation**, **M2 — Authentication & security**, **M3 — Donor management** (see CHANGELOG)
+- Current milestone: **M5 — Blood issuance** (next)
+- Completed: M1 Foundation, M2 Auth & security, M3 Donors, M4 Donations & inventory (see CHANGELOG)
 
 ## Technical decisions
 - FEFO allocation; expiry DATE = usable through end of that business day (`expiresAt` = next day 00:00 in app TZ).
 - Business dates use the configured timezone (default Asia/Karachi). Past-dated transactions are stamped 12:00 local.
 - Phone numbers stored as E.164; country codes are never guessed.
 - Public compatibility = ABO/Rh red-cell only; exact group first, then same-ABO, other, O; recipient's Rh first.
+- Ledger deltas: in-stock→out-of-stock = −1; EXPIRED→DISCARDED (disposal) = 0, so stock arithmetic always reconciles.
+- Expiry sweep runs lazily before inventory reads/issuance/reports (no cron needed); events use effectiveAt = expiresAt.
 - Rate limiting is DB-backed fixed-window (works across restarts / single host only).
 
 ## Tests actually executed
 - M1: `npm test` → 41 unit tests passed (compatibility, eligibility boundary, dates/TZ, geo, phone/WhatsApp, FEFO, CSV). `npm run typecheck`, `npm run lint`, `npm run build` passed; `next start` served `/`, `/api/health` → `{"status":"ok","database":"ok"}` with security headers.
 - M2: `npm test` → 53 passed (41 unit + 12 auth integration). `npx playwright test` (after `npm run build`) → 5 auth E2E passed (redirects, forged cookie, invalid login, login/logout + httpOnly cookie, CSP nonce).
 - M3: `npm test` → 66 passed (adds 13 donor integration tests). E2E: 6 passed (adds donor register → validation-preserving → consent withdrawal flow).
+- M4: `npm test` → 78 passed (adds 12 donation/inventory integration tests). E2E: 7 passed (adds donation → inventory flow).
 
 ## Pending tasks
-M4 donations/inventory → M5 issuance → M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
+M5 issuance → M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
 
 ## Known bugs
 - None known.
