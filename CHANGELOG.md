@@ -4,6 +4,28 @@ All notable changes to this project are documented here. Only verified work is r
 
 ## [Unreleased]
 
+### M7 — Public donor finder (2026-12-04)
+#### Added
+- Mobile-first `/find-donors`: large blood-group buttons (pre-selectable from the home page), city (suggestions from
+  listable donors only), optional area, optional "Use my current location" (asked only on click, with explanation and
+  graceful handling of denied/unavailable/timeout), clear compatibility disclaimer.
+- Matching: only donors who consented, are available, not archived and currently eligible (interval + age);
+  ABO/Rh red-cell compatibility with exact matches first, then compatible groups; ranking by distance (Haversine,
+  within the configured radius), then same area, then same city. Distances are rounded and never invented — the page
+  says when they could not be calculated.
+- Result cards: display name, group, exact/compatible label, area and city, distance, availability and eligibility,
+  phone, Call (`tel:`) and WhatsApp (`wa.me` with the pre-filled, encoded message; opens in a new tab) buttons.
+- Privacy: a dedicated public DTO excludes IDs, address, coordinates, DOB, e-mail, notes and history; consent
+  withdrawal takes effect on the next search; configurable result limit.
+- Abuse protection: server-side, per-client rate limits (20 per 10 minutes plus 5 per 30 seconds), validated input,
+  safe error messages.
+
+#### Fixed
+- Phone display grouping no longer guesses country-code length (e.g. +1 numbers showed as "+12 02 …").
+
+#### Tests
+- 11 public-search integration tests, extra phone unit cases, and 4 finder E2E tests run on desktop and mobile.
+
 ### M6 — Daily reports and analytics (2026-12-04)
 #### Added
 - `/admin/reports`: report date (defaults to today, future dates rejected) and component filter; summary cards and

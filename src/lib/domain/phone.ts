@@ -29,14 +29,19 @@ export function whatsappHref(e164: string, message: string): string | null {
   return `https://wa.me/${e164.slice(1)}?text=${encodeURIComponent(message)}`;
 }
 
-/** "+923001234567" → "+92 300 1234567" style grouping for readability (display only). */
+/**
+ * Country calling codes recognised for display grouping. ITU codes are prefix-free, so a match is
+ * unambiguous; numbers from other countries are shown without guessing where the code ends.
+ */
+const KNOWN_COUNTRY_CODES = ["1", "7", "20", "27", "33", "34", "39", "44", "49", "60", "61", "62", "63", "65", "66", "81", "82", "86", "90", "91", "92", "93", "94", "880", "960", "961", "962", "964", "965", "966", "968", "971", "973", "974", "977"];
+
+/** "+923001234567" → "+92 300 1234567" (display only; stored/linked values stay E.164). */
 export function formatPhoneForDisplay(e164: string): string {
   if (!isE164(e164)) return e164;
   const digits = e164.slice(1);
-  if (digits.length <= 7) return e164;
+  const cc = KNOWN_COUNTRY_CODES.find((c) => digits.startsWith(c));
   const tail = digits.slice(-7);
-  const head = digits.slice(0, -7);
-  const cc = head.length > 3 ? head.slice(0, 2) : head.slice(0, Math.max(1, head.length - 3));
-  const mid = head.slice(cc.length);
+  if (!cc) return `+${digits.slice(0, -7)} ${tail}`;
+  const mid = digits.slice(cc.length, -7);
   return `+${cc}${mid ? ` ${mid}` : ""} ${tail}`;
 }

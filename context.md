@@ -27,8 +27,8 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - `prisma/` schema, migrations, seed · `scripts/` admin creation, dev reset · `tests/unit|integration|e2e`
 
 ## Status
-- Current milestone: **M7 — Public donor finder** (next)
-- Completed: M1 Foundation, M2 Auth & security, M3 Donors, M4 Donations & inventory, M5 Issuance + seed, M6 Daily reports (see CHANGELOG)
+- Current milestone: **M8 — Dashboard, settings & polish** (next)
+- Completed: M1 Foundation, M2 Auth & security, M3 Donors, M4 Donations & inventory, M5 Issuance + seed, M6 Daily reports, M7 Public donor finder (see CHANGELOG)
 
 ## Technical decisions
 - FEFO allocation; expiry DATE = usable through end of that business day (`expiresAt` = next day 00:00 in app TZ).
@@ -43,6 +43,10 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - Reports are computed from the ledger (opening/closing = Σ stockDelta before day start/end), never from current unit status, so past days stay accurate. Net change = added − issued (as specified); returns/expiries/discards are shown separately and reconcile to closing.
 - Report exports: `GET /api/admin/reports/daily?format=csv|pdf&date=&component=` (401 unauthenticated, 400 invalid/future date, audited, `no-store`). PDF via pdfkit (server external package, built-in Helvetica). Aggregates only — no donor/patient data.
 - Charts: Recharts client components in `src/components/charts`; palette added #257de0 / issued #f47230 (validated; orange < 3:1 so every chart has a legend and a data-table view).
+- Public finder (`/find-donors`): server action → `publicDonorSearch` (rate limit first: 20/10 min + 5/30 s per client, then Zod) → `findPublicDonors`. SQL filters: consent, available, not archived, compatible red-cell group, eligibility bounds (re-checked in code), and city OR within `publicSearchRadiusKm` bounding box. Ranking: exact → compatible; then within-radius by distance → same area → same city; then compatibility preference, name. Result cap = `publicResultLimit`.
+- Public DTO (`PublicDonor`) is the only donor shape sent to visitors: display name, group, match type, city, area, rounded distance (null if unknown — never invented), phone, tel:/wa.me links. No IDs, address, coordinates, DOB, e-mail, notes or history. WhatsApp link only if a WhatsApp number was shared.
+- Visitor geolocation: requested only on button click, rounded to 3 decimals client-side, sent via POST (not in URLs), never stored or logged.
+- Phone display grouping uses a small table of known country codes; unknown codes are not guessed.
 - Rate limiting is DB-backed fixed-window (works across restarts / single host only).
 
 ## Tests actually executed
@@ -52,9 +56,10 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - M4: `npm test` → 78 passed (adds 12 donation/inventory integration tests). E2E: 7 passed (adds donation → inventory flow).
 - M5: `npm test` → 88 passed (adds 9 issuance + 1 multi-process concurrency test). `npm run db:reset-dev -- --yes && npm run db:seed` → 120 donors, 142 donations, 76 issuances, all statuses present. E2E (seeded DB): 8 passed.
 - M6: `npm test` → 95 passed (adds 7 report tests: per-day opening/added/issued/net/closing, historical accuracy after later activity, returns/discards reconciliation vs live stock, component filter, future/malformed dates, trends, CSV content without personal data, PDF generation). E2E: 10 passed (adds unauthenticated export 401, report page + date filter + CSV/PDF export). Typecheck, lint, build passed; report page screenshot reviewed.
+- M7: `npm test` → 106 passed (adds 11 public-search tests: exact-first/compatible ranking, exclusion of non-consenting/unavailable/archived/recent/under-age donors, immediate consent withdrawal, distance → area → city ranking without invented distances, exact outranks closer compatible, DTO contains no private fields, WhatsApp link format/omission, result limit, validation, burst + sustained rate limits, city suggestions; plus phone display cases). E2E: 18 passed (adds 4 finder tests × desktop + mobile: manual search with tel/wa.me links and no geolocation on load, denied geolocation still searchable, shared location shows distances, server-side rate limit). Mobile screenshot reviewed.
 
 ## Pending tasks
-M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
+M8 dashboard/settings polish → M9 QA/security/docs.
 
 ## Known bugs
 - None known.

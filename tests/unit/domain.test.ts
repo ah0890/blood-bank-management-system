@@ -144,6 +144,10 @@ describe("phone & WhatsApp", () => {
   });
   it("formats for display", () => {
     expect(formatPhoneForDisplay("+923001234567")).toBe("+92 300 1234567");
+    expect(formatPhoneForDisplay("+12025550160")).toBe("+1 202 5550160");
+    expect(formatPhoneForDisplay("+447911123456")).toBe("+44 791 1123456");
+    expect(formatPhoneForDisplay("+5551234567")).toBe("+555 1234567"); // unknown code: not guessed
+    expect(formatPhoneForDisplay("not-a-phone")).toBe("not-a-phone");
   });
 });
 
