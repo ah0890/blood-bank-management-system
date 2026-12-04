@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { db, type Tx } from "../db";
+import { acquireWriteLock, db, WRITE_TX_OPTIONS, type Tx } from "../db";
 import { writeAudit, type Actor } from "../audit";
 import { AppError, isUniqueError, parseOrThrow } from "../errors";
 import { assertAdmin } from "../auth/dal";
@@ -58,6 +58,7 @@ export async function recordDonation(actor: Actor, raw: unknown, now = new Date(
 
   try {
     return await db.$transaction(async (tx) => {
+      await acquireWriteLock(tx);
       const donor = await tx.donor.findUnique({ where: { id: input.donorId } });
       if (!donor) throw new AppError("NOT_FOUND", "Donor not found.");
       if (donor.archivedAt) throw new AppError("CONFLICT", "Archived donors cannot donate. Restore the donor first.");
@@ -136,7 +137,7 @@ export async function recordDonation(actor: Actor, raw: unknown, now = new Date(
         });
       }
       return { donationId: donation.id, reference, duplicate: false };
-    });
+    }, WRITE_TX_OPTIONS);
   } catch (e) {
     // Two concurrent submissions of the same form: the loser hits the unique submissionKey.
     if (isUniqueError(e)) {
@@ -161,6 +162,7 @@ export async function voidDonation(actor: Actor, donationId: string, reason: str
   const r = reason.trim();
   if (r.length < 5) throw new AppError("VALIDATION", "Enter a reason for voiding.", { reason: ["At least 5 characters."] });
   return db.$transaction(async (tx) => {
+    await acquireWriteLock(tx);
     await expireDueUnitsTx(tx, now);
     const d = await tx.donation.findUnique({ where: { id: donationId }, include: { units: { include: { allocations: true } } } });
     if (!d) throw new AppError("NOT_FOUND", "Donation not found.");
@@ -180,7 +182,7 @@ export async function voidDonation(actor: Actor, donationId: string, reason: str
     await tx.donation.update({ where: { id: d.id }, data: { status: "VOIDED", voidedAt: now, voidReason: r } });
     await recomputeLastDonation(tx, d.donorId);
     await writeAudit(tx, actor, { action: "donation.void", entityType: "Donation", entityId: d.id, summary: `Voided donation ${d.reference}: ${r}` });
-  });
+  }, WRITE_TX_OPTIONS);
 }
 
 export type DonationFilters = { q?: string; bloodGroup?: string; from?: string; to?: string; page?: number };

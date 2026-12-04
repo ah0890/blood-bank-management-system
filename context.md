@@ -27,8 +27,8 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - `prisma/` schema, migrations, seed · `scripts/` admin creation, dev reset · `tests/unit|integration|e2e`
 
 ## Status
-- Current milestone: **M5 — Blood issuance** (next)
-- Completed: M1 Foundation, M2 Auth & security, M3 Donors, M4 Donations & inventory (see CHANGELOG)
+- Current milestone: **M6 — Daily reports & analytics** (next)
+- Completed: M1 Foundation, M2 Auth & security, M3 Donors, M4 Donations & inventory, M5 Issuance + seed (see CHANGELOG)
 
 ## Technical decisions
 - FEFO allocation; expiry DATE = usable through end of that business day (`expiresAt` = next day 00:00 in app TZ).
@@ -37,6 +37,9 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - Public compatibility = ABO/Rh red-cell only; exact group first, then same-ABO, other, O; recipient's Rh first.
 - Ledger deltas: in-stock→out-of-stock = −1; EXPIRED→DISCARDED (disposal) = 0, so stock arithmetic always reconciles.
 - Expiry sweep runs lazily before inventory reads/issuance/reports (no cron needed); events use effectiveAt = expiresAt.
+- Inventory-moving transactions call `acquireWriteLock` first (SQLite BEGIN IMMEDIATE equivalent) and use WRITE_TX_OPTIONS timeouts.
+- Seed replays history through services with a simulated clock (`now` parameter) — keep services' `now` params when refactoring.
+- Scripts reuse services via `scripts/lib/server-only-stub.ts` (stubs `server-only` in the require cache).
 - Rate limiting is DB-backed fixed-window (works across restarts / single host only).
 
 ## Tests actually executed
@@ -44,9 +47,10 @@ Totals (stock, donor donation counts) are always derived from records. `Donor.la
 - M2: `npm test` → 53 passed (41 unit + 12 auth integration). `npx playwright test` (after `npm run build`) → 5 auth E2E passed (redirects, forged cookie, invalid login, login/logout + httpOnly cookie, CSP nonce).
 - M3: `npm test` → 66 passed (adds 13 donor integration tests). E2E: 6 passed (adds donor register → validation-preserving → consent withdrawal flow).
 - M4: `npm test` → 78 passed (adds 12 donation/inventory integration tests). E2E: 7 passed (adds donation → inventory flow).
+- M5: `npm test` → 88 passed (adds 9 issuance + 1 multi-process concurrency test). `npm run db:reset-dev -- --yes && npm run db:seed` → 120 donors, 142 donations, 76 issuances, all statuses present. E2E (seeded DB): 8 passed.
 
 ## Pending tasks
-M5 issuance → M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
+M6 reports → M7 public finder → M8 dashboard/settings polish → M9 QA/security/docs.
 
 ## Known bugs
 - None known.
@@ -59,7 +63,7 @@ Argon2id hashing, DB sessions (HMAC'd tokens, httpOnly/SameSite=Lax/Secure in pr
 `DATABASE_URL`, `AUTH_SECRET`, `INITIAL_ADMIN_EMAIL`, `INITIAL_ADMIN_PASSWORD`, `INITIAL_ADMIN_NAME`, `APP_TIMEZONE`, `TRUST_PROXY`, `NODE_ENV`.
 
 ## Commands
-`npm install` · `npm run db:migrate` · `npm run db:seed` · `npm run admin:create` · `npm run dev` · `npm test` · `npm run build && npm run test:e2e` (E2E uses tests/.tmp/e2e.db) · · `npm run lint` · `npm run typecheck` · `npm run build` · `npm start`
+`npm install` · `npm run db:migrate` · `npm run db:seed` · `npm run db:reset-dev -- --yes` · `npm run admin:create` · `npm run dev` · `npm test` · `npm run build && npm run test:e2e` (E2E uses tests/.tmp/e2e.db) · · `npm run lint` · `npm run typecheck` · `npm run build` · `npm start`
 
 ## Deployment considerations
 SQLite = single host, persistent disk, regular file backups (`sqlite3 .backup`). Multi-instance → migrate to PostgreSQL (change provider + adapter). Set `TRUST_PROXY=true` only behind a proxy that overwrites X-Forwarded-For. HTTPS required in production (Secure cookies).

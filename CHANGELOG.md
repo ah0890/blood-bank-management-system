@@ -4,6 +4,29 @@ All notable changes to this project are documented here. Only verified work is r
 
 ## [Unreleased]
 
+### M5 — Blood issuance (2026-12-04)
+#### Added
+- Issuance form (patient, hospital, exact blood group + component, units, issue date, purpose, optional reference,
+  notes) with live issuable-stock hint; the issuing staff member is recorded from the session.
+- FEFO allocation in one transaction: expiry sweep → AVAILABLE units of the exact group/component, collected by the
+  issue time and unexpired, ordered by earliest expiry → all-or-nothing allocation (insufficient stock issues nothing).
+- Double-allocation protection: compare-and-set unit claims, UNIQUE active allocation per bag, idempotency key, and an
+  early SQLite write lock (BEGIN IMMEDIATE equivalent) so concurrent processes queue instead of deadlocking.
+- Admin-only audited reversal: issuance and allocations preserved (allocations released), units returned to stock
+  only if still in date, otherwise discarded; ledger stays reconciled.
+- Issuance history with search/filters/pagination and detail page with allocated bags.
+- Lock-contention errors are mapped to a friendly "please retry" message.
+- Synthetic seed (`npm run db:seed`): 120 fictional donors (reserved fictional phone range), all 8 groups, varied
+  eligibility/availability/consent; ~120 days of donations, issuances, discards, reservations and expiries replayed
+  through the real services with a simulated clock, so all records reconcile. Refuses to run on a non-empty database.
+- `npm run db:reset-dev -- --yes` — development-only reset (local file databases only, never in production).
+
+#### Tests
+- 9 issuance integration tests (FEFO order, insufficient stock, expired/reserved/other-component exclusion,
+  duplicate submissions, 8 concurrent requests, DB-level unique active allocation, validation, reversal with
+  return/discard and re-issue) + a multi-process test (5 OS processes against one SQLite file — no bag issued twice).
+- E2E issuance flow (over-request rejected with input preserved; FEFO issue; history search).
+
 ### M4 — Donations and inventory (2026-12-04)
 #### Added
 - Donation workflow: donor search/selection, blood-group confirmation (must match registration), donation date,

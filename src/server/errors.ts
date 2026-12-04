@@ -57,6 +57,9 @@ export function toActionError(e: unknown): Extract<ActionResult, { ok: false }> 
   if (e instanceof AppError) {
     return { ok: false, code: e.code, error: e.message, fieldErrors: e.fieldErrors };
   }
+  if (isBusyError(e)) {
+    return { ok: false, code: "CONFLICT", error: "The system is busy processing another request. Please try again in a moment." };
+  }
   if (isUniqueViolation(e)) {
     return { ok: false, code: "CONFLICT", error: "This record conflicts with an existing one. Please refresh and try again." };
   }
@@ -64,6 +67,13 @@ export function toActionError(e: unknown): Extract<ActionResult, { ok: false }> 
   const err = e instanceof Error ? `${e.name}: ${e.message}` : "Unknown error";
   console.error(`[error ${ref}] ${err}`);
   return { ok: false, code: "INTERNAL", error: `Something went wrong. Please try again. (ref ${ref})` };
+}
+
+/** SQLite lock contention / transaction timeouts surfaced by Prisma. */
+export function isBusyError(e: unknown): boolean {
+  const code = typeof e === "object" && e !== null ? (e as { code?: string }).code : undefined;
+  const msg = e instanceof Error ? e.message : "";
+  return code === "P1008" || code === "P2028" || /SQLITE_BUSY|database is locked/i.test(msg);
 }
 
 export function isUniqueError(e: unknown): boolean {

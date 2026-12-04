@@ -1,6 +1,6 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
-import { db, type Tx } from "../db";
+import { acquireWriteLock, db, WRITE_TX_OPTIONS, type Tx } from "../db";
 import { writeAudit, type Actor } from "../audit";
 import { AppError } from "../errors";
 import { getSettings, type AppSettings } from "./settings";
@@ -24,7 +24,13 @@ export const UNIT_PAGE_SIZE = 25;
  * sweep runs). Called before inventory reads, issuance, dashboards and reports. Idempotent.
  */
 export async function expireDueUnits(now: Date = new Date()): Promise<number> {
-  return db.$transaction(async (tx) => expireDueUnitsTx(tx, now));
+  // Cheap pre-check outside a write transaction: most calls have nothing to expire.
+  const due = await db.inventoryUnit.count({ where: { status: { in: [...IN_STOCK_STATUSES] }, expiresAt: { lte: now } } });
+  if (due === 0) return 0;
+  return db.$transaction(async (tx) => {
+    await acquireWriteLock(tx);
+    return expireDueUnitsTx(tx, now);
+  }, WRITE_TX_OPTIONS);
 }
 
 export async function expireDueUnitsTx(tx: Tx, now: Date = new Date()): Promise<number> {
@@ -192,6 +198,7 @@ export async function changeUnitStatus(actor: Actor, unitId: string, action: Uni
     throw new AppError("VALIDATION", "A reason is required to discard a unit.", { reason: ["Enter a reason (e.g. broken seal, failed screening)."] });
   }
   return db.$transaction(async (tx) => {
+    await acquireWriteLock(tx);
     await expireDueUnitsTx(tx, now);
     const unit = await tx.inventoryUnit.findUnique({ where: { id: unitId } });
     if (!unit) throw new AppError("NOT_FOUND", "Unit not found.");
@@ -239,5 +246,5 @@ export async function changeUnitStatus(actor: Actor, unitId: string, action: Uni
       entityId: unitId,
       summary: `${unit.bagId}: ${STATUS_LABEL[unit.status]} → ${STATUS_LABEL[to]}${note ? ` (${note})` : ""}`,
     });
-  });
+  }, WRITE_TX_OPTIONS);
 }

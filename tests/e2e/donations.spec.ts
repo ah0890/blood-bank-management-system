@@ -27,7 +27,9 @@ test.describe("donations and inventory", () => {
     await expect(page.getByText(/2 bag\(s\) added to inventory/)).toBeVisible();
     await expect(page.locator("table").getByText(/^BAG-/)).toHaveCount(2);
 
-    await page.goto("/admin/inventory?group=AB_NEG");
+    const reference = (await page.getByRole("heading", { level: 1 }).textContent())?.trim() ?? "";
+    expect(reference).toMatch(/^DON-\d{8}-/);
+    await page.goto(`/admin/inventory?q=${reference}`);
     await expect(page.getByRole("region", { name: "Inventory units" }).getByText(/^BAG-/)).toHaveCount(2);
   });
 });

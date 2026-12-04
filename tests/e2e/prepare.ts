@@ -18,3 +18,4 @@ const run = (cmd: string, extra: Record<string, string> = {}) =>
 run("npx prisma migrate deploy");
 run("npx tsx scripts/create-admin.ts", { INITIAL_ADMIN_EMAIL: E2E_ADMIN.email, INITIAL_ADMIN_PASSWORD: E2E_ADMIN.password, INITIAL_ADMIN_NAME: "E2E Admin" });
 run("npx tsx scripts/create-admin.ts --role STAFF", { INITIAL_ADMIN_EMAIL: E2E_STAFF.email, INITIAL_ADMIN_PASSWORD: E2E_STAFF.password, INITIAL_ADMIN_NAME: "E2E Staff" });
+run("npx tsx prisma/seed.ts");
